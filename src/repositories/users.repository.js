@@ -12,7 +12,8 @@ class UsersRepository{
     }
 
     async findByEmail(email){
-        return await this.dao.findByEmail(email)  }
+        return await this.dao.findByEmail(email) }
+
 }
 
 export default UsersRepository;

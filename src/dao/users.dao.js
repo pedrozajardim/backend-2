@@ -7,7 +7,7 @@ class UsersDao{
     }
 
     async findByEmail(email){
-        return await UserModel.findOne({email})
+        return await UserModel.findOne({email: email.toLowerCase().trim()})
     }
 }
 

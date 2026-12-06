@@ -1,7 +1,9 @@
 import UsersRepository from "../repositories/users.repository.js";
-import { hashPassword } from "../utils/bcrypt.js";
+import { hashPassword } from "../utils/hash.js";
 import { createdError } from "../utils/createdError.js";
 import validator from "validator"
+import { comparedPassword } from "../utils/hash.js";
+import { generateToken } from "../utils/jwt.js";
 
 class SessionsService {
     constructor(repository = new UsersRepository) {
@@ -11,6 +13,7 @@ class SessionsService {
     async register(newUser) {
 
         const { first_name, last_name, email, password } = newUser;
+
         if (!first_name || !last_name || !email || !password) {
             throw createdError("Faltan Campos obligatorios", 400)
         }
@@ -18,7 +21,7 @@ class SessionsService {
         const emailNormalized = email.trim().toLowerCase()
 
         if(!validator.isEmail(emailNormalized)){
-            throw createdError("Email invalido", 409)
+            throw createdError("Email invalido", 400)
         }
 
         if (password.length < 6) {
@@ -46,7 +49,23 @@ class SessionsService {
             email : user.email,
             role: user.role
         }
+    }
 
+
+    async login(email,password){
+
+        if(!email || !password){
+            throw createdError("Es obligatorio el email y la contraseña",400)
+        }
+        
+        const user = await this.repository.findByEmail(email)
+        const valide = user && await comparedPassword(password,user.password)
+
+        if(!valide){
+            throw createdError("credenciales invalidas",401)
+        }
+
+        return generateToken(user)
     }
 }
 

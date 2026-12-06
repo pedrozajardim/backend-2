@@ -1,5 +1,9 @@
-import brcypt from "bcrypt";
+import bcrypt from "bcrypt";
 
 export async function hashPassword (password){
-    return await brcypt.hash(password,10)
+    return await bcrypt.hash(password,10)
+}
+
+export async function comparedPassword (password,userPassword){
+    return await bcrypt.compare(password,userPassword)
 }
