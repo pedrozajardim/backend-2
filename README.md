@@ -36,18 +36,6 @@ npm run dev   # modo desarrollo
 npm start     # modo producción
 ```
 
-## Tests
-Los tests del registro usan el test runner de Node y `supertest`. Corren contra una base de datos aparte (`MONGO_URL_TEST`) y la limpian al terminar.
-
-```bash
-npm test
-```
-
-Casos cubiertos (`test/register.test.js`):
-- Registro exitoso: 201 y la respuesta no incluye el `password`.
-- Email duplicado: 409.
-- Email inválido: 400.
-
 ## Estructura de carpetas
 ```
 proyecto-backend2/
