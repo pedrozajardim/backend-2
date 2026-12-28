@@ -5,7 +5,7 @@ import  {config}  from "./env.config.js";
 
 export const connectDb = async () => {
     try {
-        await mongoose.connect(config.mongo_uri)
+        await mongoose.connect(config.mongo_url)
         console.log("Conectado a Mongodb")
     } catch (error) {
         console.error("Error al conectar con Mongodb", error.message)

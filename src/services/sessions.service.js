@@ -20,7 +20,7 @@ class SessionsService {
 
         const emailNormalized = email.trim().toLowerCase()
 
-        if(!validator.isEmail(emailNormalized)){
+        if (!validator.isEmail(emailNormalized)) {
             throw createdError("Email invalido", 400)
         }
 
@@ -29,8 +29,8 @@ class SessionsService {
         }
 
         const existing = await this.repository.findByEmail(emailNormalized)
-        if(existing){
-            throw createdError("Este email ya existe",409)
+        if (existing) {
+            throw createdError("Este email ya existe", 409)
         }
 
         const hash = await hashPassword(password)
@@ -46,26 +46,45 @@ class SessionsService {
             id: user.id,
             first_name: user.first_name,
             last_name: user.last_name,
-            email : user.email,
+            email: user.email,
             role: user.role
         }
     }
 
 
-    async login(email,password){
+    async login(email, password) {
 
-        if(!email || !password){
-            throw createdError("Es obligatorio el email y la contraseña",400)
+        if (!email || !password) {
+            throw createdError("Es obligatorio el email y la contraseña", 400)
         }
-        
+
         const user = await this.repository.findByEmail(email)
-        const valide = user && await comparedPassword(password,user.password)
+        const valide = user && await comparedPassword(password, user.password)
 
-        if(!valide){
-            throw createdError("credenciales invalidas",401)
+        if (!valide) {
+            throw createdError("credenciales invalidas", 401)
         }
 
-        return generateToken(user)
+        return {
+            id: user.id,
+            email: user.email,
+            role: user.role
+        }
+    }
+
+
+    async getUserById(id) {
+        const user = await this.repository.findById(id)
+
+        if (!user) {
+            throw createdError("Sesión inválida, volvé a ingresar", 401)
+        }
+
+        return {
+            id: user.id,
+            email: user.email,
+            role: user.role
+        }
     }
 }
 

@@ -1,7 +1,6 @@
-import SessionsService from "../services/sessions.service.js"
 import { config } from "../config/env.config.js"
+import { generateToken } from "../utils/jwt.js"
 
-const sessionsService = new SessionsService()
 
 
 class SessionsController {
@@ -18,8 +17,8 @@ class SessionsController {
 
     static async register(req, res, next) {
         try {
-            const user = await sessionsService.register(req.body)
-            res.status(201).json({ status: "success", payload: user })
+
+            res.status(201).json({ status: "success", payload: req.user})
         } catch (error) {
             next(error)
         }
@@ -27,9 +26,7 @@ class SessionsController {
 
     static async login(req, res, next) {
         try {
-            const { email, password } = (req.body)
-            const token = await sessionsService.login(email, password)
-
+            const token = generateToken(req.user);
             res.cookie("currentUser", token, {
                 httpOnly: true,
                 maxAge: 60 * 60 * 1000,

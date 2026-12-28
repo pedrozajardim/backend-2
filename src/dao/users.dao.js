@@ -9,6 +9,10 @@ class UsersDao{
     async findByEmail(email){
         return await UserModel.findOne({email: email.toLowerCase().trim()})
     }
+
+    async findById(id){
+        return await UserModel.findById(id)
+    }
 }
 
 export default UsersDao;

@@ -3,7 +3,7 @@
 Temática: plataforma para una veterinaria, donde los dueños de mascotas pueden reservar turnos de atención (baño, corte, vacunas, consultas) según el cupo disponible, y consultar el historial de servicios realizados a su mascota.
 
 ## Tecnologías
-Node.js, Express, MongoDB (Mongoose), dotenv, ESM, bcrypt, validator, jsonwebtoken, cookie-parser, supertest (tests)
+Node.js, Express, MongoDB (Mongoose), dotenv, ESM, bcrypt, validator, jsonwebtoken, cookie-parser, passport, passport-local, passport-jwt
 
 ## Instalación
 ```bash
@@ -16,7 +16,6 @@ Copia `.env.example` a `.env` y completa los valores:
 PORT
 NODE_ENV
 MONGO_URL
-MONGO_URL_TEST
 JWT_SECRET
 JWT_EXPIRES_IN
 ```
@@ -26,8 +25,7 @@ JWT_EXPIRES_IN
 | `PORT` | Puerto del servidor |
 | `NODE_ENV` | `development` o `production`. En `production` la cookie se marca como `secure` |
 | `MONGO_URL` | URL de conexión a MongoDB Atlas |
-| `MONGO_URL_TEST` | URL de una base de datos aparte, usada solo por los tests |
-| `JWT_SECRET` | Clave secreta para firmar el JWT |
+| `JWT_SECRET` | Clave secreta para firmar y verificar el JWT (la usan el controller y la estrategia `current`) |
 | `JWT_EXPIRES_IN` | Duración del JWT (por ejemplo `1h`) |
 
 ## Cómo ejecutar
@@ -40,20 +38,21 @@ npm start     # modo producción
 ```
 proyecto-backend2/
 ├── src/
-│   ├── app.js                      # configura Express
+│   ├── app.js                      # configura Express e inicializa Passport
 │   ├── server.js                   # levanta el servidor
 │   ├── config/
 │   │   ├── env.config.js
-│   │   └── db.config.js
+│   │   ├── db.config.js
+│   │   └── passport.config.js      # estrategias 'register', 'login' y 'current'
 │   ├── controllers/
 │   │   ├── events.controller.js
-│   │   ├── sessions.controller.js
+│   │   ├── sessions.controller.js  # genera el JWT y setea la cookie
 │   │   └── users.controller.js
 │   ├── dao/
 │   │   ├── events.dao.js
 │   │   └── users.dao.js
 │   ├── middlewares/
-│   │   ├── auth.middleware.js      # autenticación con JWT desde la cookie
+│   │   ├── auth.middleware.js      # middleware de JWT de la Pre-entrega 3 (/current ahora usa Passport)
 │   │   └── middleware.js           # errorHandler
 │   ├── models/
 │   │   ├── Event.js
@@ -63,18 +62,16 @@ proyecto-backend2/
 │   │   └── users.repository.js
 │   ├── routes/
 │   │   ├── events.router.js
-│   │   ├── sessions.router.js
+│   │   ├── sessions.router.js      # rutas delegan en passport.authenticate(...)
 │   │   └── users.router.js
 │   ├── services/
 │   │   ├── events.service.js
 │   │   ├── sessions.service.js
 │   │   └── users.service.js
 │   └── utils/
-│       ├── bcrypt.js               # hashPassword, comparedPassword
+│       ├── hash.js                 # hashPassword, comparedPassword
 │       ├── jwt.js                  # generateToken, verifyToken
 │       └── createdError.js         # createdError(message, status)
-├── test/
-│   └── register.test.js            # tests del registro
 ├── .env.example
 ├── .gitignore
 ├── package.json
@@ -104,6 +101,8 @@ El middleware `errorHandler` (`src/middlewares/middleware.js`) captura los error
 
 Para lanzar errores con status propio se usa el helper `createdError(message, status)` (`src/utils/createdError.js`), que crea un `Error` con la propiedad `.status`.
 
+Los errores que lanza el service dentro de una estrategia de Passport se pasan con `done(error)` y terminan en el `errorHandler`, por lo que las respuestas (400, 401, 409) se mantienen.
+
 ## Rutas disponibles
 
 | Método | Ruta | Descripción | Autenticación |
@@ -112,10 +111,10 @@ Para lanzar errores con status propio se usa el helper `createdError(message, st
 | GET | `/api/events` | Lista todos los eventos | No |
 | POST | `/api/events/create` | Crea un evento | No |
 | GET | `/api/users` | Ruta de usuarios (en desarrollo, todavía sin conectar a la capa de servicio) | No |
-| POST | `/api/sessions/register` | Registro seguro de usuarios | No |
-| POST | `/api/sessions/login` | Inicia sesión y guarda el JWT en una cookie | No |
-| GET | `/api/sessions/current` | Devuelve el usuario autenticado | Sí (cookie) |
-| POST | `/api/sessions/logout` | Cierra sesión y elimina la cookie | No |
+| POST | `/api/sessions/register` | Registro seguro de usuarios | Estrategia `register` de Passport |
+| POST | `/api/sessions/login` | Inicia sesión y guarda el JWT en una cookie | Estrategia `login` de Passport |
+| GET | `/api/sessions/current` | Devuelve el usuario autenticado | Estrategia `current` de Passport (cookie) |
+| POST | `/api/sessions/logout` | Cierra sesión y elimina la cookie | No (no pasa por Passport) |
 
 ## Eventos (Pre-entrega 1)
 
@@ -189,7 +188,6 @@ Crea un usuario. Valida los campos obligatorios, normaliza el email, rechaza dup
 ### Dependencias agregadas
 - `bcrypt`
 - `validator`
-- `supertest` (desarrollo, para los tests)
 
 Request:
 ```json
@@ -238,7 +236,7 @@ Response 409 (email duplicado):
    - `sameSite: "lax"`
    - `maxAge: 3600000` (1 hora)
    - `secure: true` solo cuando `NODE_ENV` es `production`
-3. En las rutas protegidas, el middleware `auth.middleware.js` lee la cookie, verifica el JWT y guarda el payload en `req.user`. Si no hay cookie o el token es inválido o expiró, responde 401.
+3. En `/api/sessions/current` se lee la cookie, se verifica el JWT y se deja el usuario en `req.user`. Desde la Pre-entrega 4 esto lo hace la estrategia `current` de Passport.
 4. El logout elimina la cookie.
 
 El `password` nunca se incluye en el JWT ni en ninguna respuesta.
@@ -277,9 +275,11 @@ Response 200:
 }
 ```
 
-Response 401 (sin cookie, token inválido o expirado):
+Response 401:
+- Sin cookie, token manipulado o expirado: responde Passport directamente con el texto `Unauthorized`.
+- Token válido pero el usuario ya no existe en la base:
 ```json
-{ "status": "error", "message": "No autenticado" }
+{ "status": "error", "message": "Sesión inválida, volvé a ingresar" }
 ```
 
 ### POST /api/sessions/logout
@@ -289,6 +289,45 @@ Response 200:
 ```json
 { "status": "success", "message": "Sesión cerrada" }
 ```
+
+## Autenticación centralizada con Passport.js (Pre-entrega 4)
+
+Se refactorizó la autenticación para que pase por estrategias de Passport. **El contrato externo de la API no cambia**: las rutas y sus respuestas son las mismas que en la Pre-entrega 3. Lo que cambia es la organización interna.
+
+### Dependencias agregadas
+- `passport`
+- `passport-local`
+- `passport-jwt`
+
+### Integración
+- Passport se inicializa en `src/app.js` (`startPassport()` y `app.use(passport.initialize())`).
+- Todas las estrategias viven en `src/config/passport.config.js`, no en `app.js`.
+- Las rutas delegan en `passport.authenticate(...)` con `{ session: false }`, porque la sesión se maneja con JWT en cookie y no con sesiones del servidor.
+- Las estrategias **usan** la capa de servicio (`SessionsService`), no la reemplazan: la lógica de negocio sigue en el service y la estrategia lo llama.
+
+Flujo: ruta → `passport.authenticate` → estrategia → service → repository → DAO → modelo. El resultado queda en `req.user` y lo toma el controller.
+
+### Estrategias implementadas
+
+| Estrategia | Tipo | Qué hace |
+|---|---|---|
+| `register` | `passport-local` | Toma `email` y `password` del body (más `first_name` y `last_name` con `passReqToCallback`) y llama a `SessionsService.register`, que valida, normaliza el email, chequea duplicados, hashea con bcrypt y asigna el rol por defecto. Deja el usuario creado en `req.user`. |
+| `login` | `passport-local` | Llama a `SessionsService.login`, que valida las credenciales. Si son correctas, deja `{ id, email, role }` en `req.user`. La estrategia **no** genera el token. |
+| `current` | `passport-jwt` | Lee el JWT de la cookie `currentUser`, lo verifica con `JWT_SECRET` y busca el usuario en la base con el `id` del token. Deja `{ id, email, role }` en `req.user`. |
+
+Convención: éxito con `done(null, user)` y error con `done(error)`, que termina en el `errorHandler`.
+
+### Responsabilidades
+- **Estrategia:** autentica y deja el usuario en `req.user`.
+- **Controller:** genera el JWT (`generateToken(req.user)`) y setea la cookie `currentUser` con `httpOnly: true`. Passport **no** genera el token.
+- **Service:** reglas de negocio (validaciones, duplicados, hash, comparación de contraseña).
+- **Repository y DAO:** acceso a datos.
+
+### Logout
+`POST /api/sessions/logout` solo elimina la cookie `currentUser`. No pasa por Passport.
+
+### Preparado para providers externos
+`passport.config.js` está estructurado para sumar nuevas estrategias (Google, GitHub, etc.) con un `passport.use("nombre", new Strategy(...))` adicional dentro de `startPassport()`, **sin tocar `app.js`**. Cada estrategia nueva puede reutilizar el mismo `SessionsService` y el mismo flujo del controller para generar el JWT y la cookie.
 
 ## Pruebas realizadas en Postman (puerto 8080)
 
@@ -306,7 +345,6 @@ Response 200:
 - Role enviado en el body: ignorado.
 - Campos faltantes, email inválido y contraseña corta: 400.
 - Contraseña hasheada en MongoDB (`$2b$...`).
-- Tests automatizados con `npm test`: registro exitoso, email duplicado y email inválido.
 
 ### Pre-entrega 3: login y sesión
 - Registro, login, `/current` y logout: el flujo completo funciona.
@@ -317,4 +355,12 @@ Response 200:
 - `/current` con la cookie: 200 con `{ id, email, role }`.
 - `/current` sin cookie: 401.
 - `/current` con token manipulado: 401.
+- `/current` después del logout: 401.
+
+### Pre-entrega 4: Passport.js
+Se repitió el flujo con las estrategias de Passport:
+- Registro (estrategia `register`): 201, con `id`, `first_name`, `last_name`, `email` y `role: "user"`, sin `password`.
+- Login (estrategia `login`): 200 `"Login correcto"` y cookie `currentUser`; el controller genera el JWT.
+- `/current` (estrategia `current`): 200 con `{ id, email, role }`, sin `password`.
+- Logout: 200 `"Sesión cerrada"`.
 - `/current` después del logout: 401.

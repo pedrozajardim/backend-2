@@ -1,8 +1,8 @@
 import jwt from "jsonwebtoken"
 import {config} from "../config/env.config.js"
 
-export const generateToken =( {_id,email,role}) => {
-    return jwt.sign({id:_id,email,role}, config.jwt_secret,{
+export const generateToken =( {id,email,role}) => {
+    return jwt.sign({id,email,role}, config.jwt_secret,{
         expiresIn: config.jwt_expires_in
     })
 }
